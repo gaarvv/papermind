@@ -7,14 +7,35 @@ Run `python -m services.embeddings` at build time to download the model ahead
 of the first request.
 """
 import threading
+from functools import cached_property
 from pathlib import Path
 
+import onnxruntime
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
-# Kept inside the project so that a model fetched at build time ships with the deploy.
-ONNXMiniLM_L6_V2.DOWNLOAD_PATH = (
-    Path(__file__).resolve().parent.parent / ".model_cache" / ONNXMiniLM_L6_V2.MODEL_NAME
-)
+
+class MiniLM(ONNXMiniLM_L6_V2):
+    """Chroma's model, tuned for a small server: same vectors for about a quarter of the CPU."""
+
+    # Kept inside the project so that a model fetched at build time ships with the deploy.
+    DOWNLOAD_PATH = (
+        Path(__file__).resolve().parent.parent / ".model_cache" / ONNXMiniLM_L6_V2.MODEL_NAME
+    )
+
+    @cached_property
+    def tokenizer(self):
+        tokenizer = super().tokenizer
+        tokenizer.no_padding()  # Chroma pads every text to 256 tokens
+        return tokenizer
+
+    @cached_property
+    def model(self):
+        options = onnxruntime.SessionOptions()
+        options.log_severity_level = 3
+        options.intra_op_num_threads = 1  # idle worker threads spin, using up a small CPU share
+        path = self.DOWNLOAD_PATH / self.EXTRACTED_FOLDER_NAME / "model.onnx"
+        return onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
+
 
 _model = None
 _lock = threading.Lock()
@@ -24,11 +45,11 @@ def embed(texts: list[str]) -> list[list[float]]:
     global _model
     vectors = []
     for text in texts:
-        # One at a time: batching is no faster on CPU and costs about 100 MB. Releasing
+        # One at a time: batching is no faster on CPU and costs memory. Releasing
         # the lock each time also lets a question slip in during a long upload.
         with _lock:
             if _model is None:
-                _model = ONNXMiniLM_L6_V2(preferred_providers=["CPUExecutionProvider"])
+                _model = MiniLM()
             vectors.append(_model([text])[0].tolist())
     return vectors
 
