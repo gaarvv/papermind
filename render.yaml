@@ -4,6 +4,7 @@ services:
     runtime: python
     plan: free
     region: virginia
+    repo: https://github.com/gaarvv/papermind
     branch: main
     rootDir: backend
     buildCommand: pip install -r requirements.txt && python -m services.embeddings
