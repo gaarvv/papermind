@@ -33,12 +33,12 @@ You need Python 3.11, Node.js and a [Groq API key](https://console.groq.com).
 cd backend
 python -m venv venv
 source venv/bin/activate      # Windows: venv\Scripts\activate
-pip install -r https://raw.githubusercontent.com/gaarvv/papermind-backend/main/requirements.txt
+pip install -r requirements.txt
 cp .env.example .env          # then add your GROQ_API_KEY
 uvicorn main:app --reload
 ```
 
-The dependencies come from the deployed [papermind-backend](https://github.com/gaarvv/papermind-backend) repo because `backend/requirements.txt` here is out of date. The embedding model downloads the first time you upload a PDF, so that upload is slow.
+The embedding model downloads the first time you upload a PDF, so that upload is slow.
 
 **Frontend**, in a second terminal:
 
