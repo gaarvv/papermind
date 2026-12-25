@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+.env
+.env.local
+.model_cache/
+node_modules/
+dist/
+.vercel/
+.DS_Store

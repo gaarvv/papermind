@@ -1,46 +1,29 @@
 # PaperMind
 
-Upload PDFs, ask questions about them, and get answers with the file and page they came from.
-
-## What it does
-
-- Upload one or more PDFs and ask questions across all of them.
-- Every answer lists the files and pages that were searched to produce it.
-- The model is told to answer only from your documents, and to say "I couldn't find this in the uploaded documents" when the answer isn't there.
+Ask questions across your PDFs and see the exact lines each answer comes from, highlighted on the original page.
 
 ## How it works
 
-PaperMind uses retrieval-augmented generation (RAG):
+1. **Read** – PyMuPDF extracts each page's text, which is split into ~500-character passages (`services/pdf_processor.py`).
+2. **Index** – each passage becomes a vector with all-MiniLM-L6-v2 on ONNX Runtime, stored in Chroma (`services/embeddings.py`, `services/vector_store.py`).
+3. **Retrieve** – a question is embedded the same way, and the five closest passages are fetched.
+4. **Answer** – a model on Groq answers from those passages only, citing them by number (`services/rag_chain.py`).
+5. **Show** – each cited passage is located on its page, and the browser draws highlights over the rendered page.
 
-1. **Read:** PyMuPDF extracts the text of each page.
-2. **Split:** the text is cut into chunks of up to 500 characters with a 50-character overlap. Each chunk keeps its file name and page number.
-3. **Embed:** the `all-MiniLM-L6-v2` model turns each chunk into a vector, stored in ChromaDB.
-4. **Search:** your question is embedded the same way, and the 5 closest chunks are found by cosine similarity.
-5. **Answer:** a Llama 3.1 8B model, hosted on Groq, answers from those chunks.
-
-| Part | Built with |
-|---|---|
-| Frontend | React 18, Vite |
-| Backend | Python, FastAPI, ChromaDB, Sentence Transformers, PyMuPDF, Groq SDK |
+Each browser sends a random workspace ID, and every read and write is scoped to it, so visitors can't see each other's files. Files are temporary: they go after a day without use, or when the server restarts.
 
 ## Run it locally
 
-You need Python 3.11, Node.js and a [Groq API key](https://console.groq.com).
-
-**Backend**
+You need Python 3.11, Node 20.19 or newer, and a free [Groq API key](https://console.groq.com).
 
 ```bash
 cd backend
-python -m venv venv
-source venv/bin/activate      # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env          # then add your GROQ_API_KEY
+python3.11 -m venv venv
+source venv/bin/activate    # Windows: venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env    # then add your GROQ_API_KEY
 uvicorn main:app --reload
 ```
-
-The embedding model downloads the first time you upload a PDF, so that upload is slow.
-
-**Frontend**, in a second terminal:
 
 ```bash
 cd frontend
@@ -48,24 +31,37 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The frontend looks for the backend on port 8000 unless you set `VITE_API_URL`.
+Open http://localhost:5173.
 
 ## API
+
+Every request except `/health` needs an `X-Workspace-Id` header: 16 to 64 letters, digits or hyphens.
 
 | Endpoint | What it does |
 |---|---|
 | `POST /upload` | Adds one or more PDFs |
-| `GET /documents` | Lists uploaded documents |
+| `GET /documents` | Lists your documents |
 | `DELETE /documents/{doc_id}` | Removes one document |
-| `POST /query` | Answers a `question` and returns its sources |
-| `DELETE /reset` | Removes every document |
+| `GET /documents/{doc_id}/pages/{page}` | Returns a page as an image |
+| `POST /query` | Answers a `question` and returns the passages it cites |
+| `DELETE /reset` | Removes all your documents |
+| `GET /health` | Says whether the server is up and has a Groq key |
 
-## Limits
+## Test
 
-- **No accounts:** everyone using the same backend shares one set of documents, so don't upload anything private to a public deployment.
-- **No permanent storage:** documents are held in memory and disappear when the backend restarts.
-- **No scanned PDFs:** the file needs selectable text.
+```bash
+cd backend && python -m pytest
+```
+
+The tests go through the HTTP API with the real embedding model. Only Groq's replies are faked, so they need no key.
+
+## Good to know
+
+- Each question is answered on its own; there is no follow-up memory yet.
+- It finds passages rather than reading whole documents, so specific questions work better than "summarise this".
+- Scanned PDFs need OCR first.
+- `requirements.txt` is generated. Edit `requirements.in`, then run the command at the top of `requirements.txt`.
 
 ## Deployment
 
-See [DEPLOYMENT.md](DEPLOYMENT.md). The deployed copies live in [papermind-frontend](https://github.com/gaarvv/papermind-frontend) and [papermind-backend](https://github.com/gaarvv/papermind-backend).
+See [DEPLOYMENT.md](DEPLOYMENT.md). Earlier versions were deployed from separate copies, [papermind-frontend](https://github.com/gaarvv/papermind-frontend) and [papermind-backend](https://github.com/gaarvv/papermind-backend). Changes here don't reach a site that still deploys from those.
