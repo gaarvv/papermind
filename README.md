@@ -70,4 +70,4 @@ GitHub runs both on every push (`.github/workflows/ci.yml`).
 
 ## Deployment
 
-See [DEPLOYMENT.md](DEPLOYMENT.md). Earlier versions were deployed from separate copies, [papermind-frontend](https://github.com/gaarvv/papermind-frontend) and [papermind-backend](https://github.com/gaarvv/papermind-backend). Changes here don't reach a site that still deploys from those.
+See [DEPLOYMENT.md](DEPLOYMENT.md).
