@@ -1,2 +1,44 @@
+:root {
+  --cloth: #143f36;       /* book-cloth green: the shelf and main actions */
+  --cloth-deep: #0d2f28;
+  --desk: #dfe7e4;
+  --desk-edge: #c3d0cb;
+  --paper: #ffffff;
+  --ink: #12231f;
+  --ink-soft: #4a5f58;
+  --alert: #a3260f;
+
+  --ui: 'Albert Sans Variable', system-ui, sans-serif;
+  --reading: 'Literata Variable', Georgia, serif;
+
+  color-scheme: light;
+}
+
+/* One highlighter per document */
+.ink-1 { --mark: #ffe04a; }
+.ink-2 { --mark: #ffa6c9; }
+.ink-3 { --mark: #8ad4ff; }
+.ink-4 { --mark: #ffb865; }
+.ink-5 { --mark: #b4ec74; }
+.ink-6 { --mark: #ccb8ff; }
+.ink-none { --mark: #d5dbd9; }
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8f9fa; color: #1a1a2e; }
+
+body {
+  font: 400 1rem/1.5 var(--ui);
+  color: var(--ink);
+  background: var(--desk);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+button:disabled { cursor: default; }
+ul, ol { list-style: none; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid #1c74d8; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

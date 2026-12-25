@@ -17,34 +17,34 @@ Both projects follow the same pattern:
 
 ## PAPERMIND
 
+Both halves deploy straight from this repo. No need to split it into two.
+
 ### Backend (Render)
 
-1. Push `papermind/backend/` to a new GitHub repo named `papermind-backend`
-2. Go to https://render.com → **New → Web Service**
-3. Connect your GitHub repo
-4. Fill in:
-   - **Name:** `papermind-backend`
-   - **Runtime:** Python 3
-   - **Build Command:** `pip install -r requirements.txt`
-   - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
-5. Click **Environment → Add Environment Variable**:
-   - Key: `GROQ_API_KEY`
-   - Value: (your key from Step 0)
-6. Click **Deploy**
-7. Wait ~3 minutes. Copy your URL: `https://papermind-backend-xxxx.onrender.com`
+1. Go to https://render.com → **New → Blueprint** and pick this repo. Render reads `render.yaml`.
+2. Paste your `GROQ_API_KEY` when asked, then deploy.
+3. Copy your URL, for example `https://papermind-backend-xxxx.onrender.com`
 
-> ⚠️ First request after cold start takes ~60 seconds (model download). Normal after that.
+Already have the service? Update it by hand instead, under **Settings**:
+   - **Root Directory:** `backend`
+   - **Build Command:** `pip install -r requirements.txt && python -m services.embeddings`
+   - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
+   - **Environment:** `GROQ_API_KEY` = your key, `PYTHON_VERSION` = `3.11.11`
+
+> The build downloads the embedding model, so the first question doesn't have to.
+> The free tier sleeps after 15 minutes. The site tells visitors while it wakes up.
+> Uploaded PDFs are temporary and are cleared whenever the server restarts or sleeps.
 
 ### Frontend (Vercel)
 
-1. Push `papermind/frontend/` to a new GitHub repo named `papermind-frontend`
-2. Go to https://vercel.com → **Add New Project**
-3. Import your `papermind-frontend` repo
-4. In **Environment Variables**, add:
+1. Go to https://vercel.com → **Add New Project** and import this repo
+2. Set **Root Directory** to `frontend`
+3. In **Environment Variables**, add:
    - Key: `VITE_API_URL`
-   - Value: `https://papermind-backend-xxxx.onrender.com` (your Render URL)
-5. Click **Deploy**
-6. Your live URL: `https://papermind-frontend.vercel.app` (or custom name)
+   - Value: your Render URL
+4. Click **Deploy**
+
+Optional: set `ALLOWED_ORIGINS` on Render to your Vercel URL so only your site can call the API.
 
 ---
 
@@ -118,9 +118,9 @@ Frontend runs at http://localhost:5173
 
 | Problem | Fix |
 |---------|-----|
-| "GROQ_API_KEY not found" | Add env variable in Render dashboard |
+| "The server has no GROQ_API_KEY set" | Add env variable in Render dashboard |
 | CORS error in browser | Backend is not running — check Render logs |
-| First PaperMind request times out | Wait 90 seconds, try again (model loading) |
+| "Groq no longer serves the model" | Set `GROQ_MODEL` on Render to a [current model](https://console.groq.com/docs/models) |
 | Vercel shows blank page | Check VITE_API_URL is set correctly in Vercel env |
-| "No text found" on PDF | PDF is image-based (scanned). Use a text-based PDF |
+| "No readable text found" on PDF | PDF is image-based (scanned). Use a text-based PDF |
 | Render service sleeping | Free tier sleeps after 15 min — first request is slow |

@@ -1,93 +1,173 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import List, Optional
-import uvicorn
+import logging
+import os
 import uuid
+from contextlib import asynccontextmanager
+from typing import Annotated
 
-from services.pdf_processor import extract_and_chunk
+import uvicorn
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from services import rag_chain
+from services.pdf_processor import PDFError, extract_and_chunk, locate_text, render_page
 from services.vector_store import VectorStore
-from services.rag_chain import get_answer
 
-app = FastAPI(title="PaperMind API", version="1.0.0")
+MAX_FILE_MB = 20
+MAX_PAGES = 300
+MAX_DOCUMENTS = 10
+
+logger = logging.getLogger("papermind")
+store = VectorStore()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if not rag_chain.is_configured():
+        logger.warning("GROQ_API_KEY is not set. Uploads will work, but questions will fail.")
+    yield
+    store.close()
+
+
+app = FastAPI(title="PaperMind API", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").split(",") if o.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-store = VectorStore()
+
+def workspace_id(
+    x_workspace_id: Annotated[str, Header(pattern=r"^[A-Za-z0-9-]{16,64}$")],
+) -> str:
+    """The random ID each browser sends. It is what keeps one visitor's files from another's."""
+    return x_workspace_id
+
+
+Workspace = Annotated[str, Depends(workspace_id)]
 
 
 class QueryRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=2000)
+
+
+class Box(BaseModel):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class Source(BaseModel):
+    number: int
+    doc_id: str
+    filename: str
+    page: int
+    text: str
+    boxes: list[Box]
 
 
 class QueryResponse(BaseModel):
     answer: str
-    sources: List[dict]
+    sources: list[Source]
+
+
+# Endpoints are plain `def` on purpose: parsing, embedding and the Groq call all
+# block, so FastAPI runs them in worker threads and the server stays responsive.
 
 
 @app.get("/")
-def root():
-    return {"status": "PaperMind API is running"}
+@app.get("/health")
+def health():
+    return {"status": "ok", "llm_configured": rag_chain.is_configured()}
 
 
 @app.post("/upload")
-async def upload_pdfs(files: List[UploadFile] = File(...)):
-    if not files:
-        raise HTTPException(status_code=400, detail="No files provided")
+def upload_pdfs(workspace: Workspace, files: Annotated[list[UploadFile], File()]):
+    if len(store.list_documents(workspace)) + len(files) > MAX_DOCUMENTS:
+        raise HTTPException(409, f"You can have {MAX_DOCUMENTS} documents at a time. Remove one first.")
 
-    results = []
+    # Read everything before storing anything, so a bad file can't leave half an upload behind.
+    parsed = []
     for file in files:
-        if not file.filename.lower().endswith(".pdf"):
-            raise HTTPException(status_code=400, detail=f"{file.filename} is not a PDF")
-
-        content = await file.read()
-        doc_id = str(uuid.uuid4())[:8]
-
+        name = file.filename or "document.pdf"
+        if not name.lower().endswith(".pdf"):
+            raise HTTPException(400, f"{name} is not a PDF.")
+        limit = MAX_FILE_MB * 1024 * 1024
+        content = file.file.read(limit + 1)
+        if len(content) > limit:
+            raise HTTPException(413, f"{name} is larger than {MAX_FILE_MB} MB.")
+        doc_id = uuid.uuid4().hex
         try:
-            chunks = extract_and_chunk(content, file.filename, doc_id)
-        except Exception as e:
-            raise HTTPException(status_code=422, detail=f"Could not read {file.filename}: {str(e)}")
+            chunks, pages = extract_and_chunk(content, name, doc_id, MAX_PAGES)
+        except PDFError as e:
+            raise HTTPException(422, str(e)) from e
+        parsed.append((doc_id, name, content, chunks, pages))
 
-        store.add_documents(chunks, doc_id, file.filename)
-        results.append({
-            "doc_id": doc_id,
-            "filename": file.filename,
-            "chunks": len(chunks)
-        })
-
-    return {"uploaded": results}
+    return {"uploaded": [store.add_document(workspace, *document) for document in parsed]}
 
 
 @app.get("/documents")
-def list_documents():
-    return {"documents": store.list_documents()}
+def list_documents(workspace: Workspace):
+    return {"documents": store.list_documents(workspace)}
 
 
 @app.delete("/documents/{doc_id}")
-def delete_document(doc_id: str):
-    store.delete_document(doc_id)
+def delete_document(workspace: Workspace, doc_id: str):
+    if not store.delete_document(workspace, doc_id):
+        raise HTTPException(404, "That document is no longer here.")
     return {"message": f"Deleted {doc_id}"}
 
 
-@app.post("/query", response_model=QueryResponse)
-async def query(req: QueryRequest):
-    if store.count() == 0:
-        raise HTTPException(status_code=400, detail="Upload at least one PDF first")
+@app.get("/documents/{doc_id}/pages/{page}", response_class=Response)
+def page_image(workspace: Workspace, doc_id: str, page: int):
+    path = store.file_path(workspace, doc_id)
+    if path is None:
+        raise HTTPException(404, "That document is no longer here.")
+    image = render_page(path, page)
+    if image is None:
+        raise HTTPException(404, "That page doesn't exist.")
+    return Response(image, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
-    chunks = store.search(req.question, k=5)
-    answer, sources = get_answer(req.question, chunks)
-    return QueryResponse(answer=answer, sources=sources)
+
+@app.post("/query", response_model=QueryResponse)
+def query(workspace: Workspace, req: QueryRequest):
+    question = req.question.strip()
+    if not question:
+        raise HTTPException(400, "Type a question first.")
+    chunks = store.search(workspace, question)
+    if not chunks:
+        raise HTTPException(409, "There are no documents to search. Add a PDF first.")
+
+    try:
+        answer, cited = rag_chain.get_answer(question, chunks)
+    except rag_chain.LLMError as e:
+        raise HTTPException(e.status, str(e)) from e
+
+    return QueryResponse(
+        answer=answer,
+        sources=[_source(workspace, n, chunks[i]) for n, i in enumerate(cited, start=1)],
+    )
+
+
+def _source(workspace: str, number: int, chunk: dict) -> Source:
+    meta = chunk["metadata"]
+    path = store.file_path(workspace, meta["doc_id"])
+    return Source(
+        number=number,
+        doc_id=meta["doc_id"],
+        filename=meta["filename"],
+        page=meta["page"],
+        text=chunk["text"],
+        boxes=locate_text(path, meta["page"], chunk["text"]) if path else [],
+    )
 
 
 @app.delete("/reset")
-def reset_store():
-    store.reset()
+def reset_workspace(workspace: Workspace):
+    store.reset(workspace)
     return {"message": "All documents cleared"}
 
 
