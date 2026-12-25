@@ -21,7 +21,7 @@ export default function Shelf({ documents, uploads, canAdd, onAdd, onRemove, onD
           <li key={upload.id} className={`tab ${upload.error ? 'is-failed' : 'is-reading'}`}>
             <div className="tab-open" role={upload.error ? 'alert' : undefined}>
               <span className="tab-name" title={upload.name}>{upload.name.replace(/\.pdf$/i, '')}</span>
-              <span className="tab-meta">{upload.error || 'Reading…'}</span>
+              <span className="tab-meta">{upload.error || 'Reading… long PDFs can take a few minutes'}</span>
             </div>
             {upload.error && (
               <button className="tab-remove" onClick={() => onDismiss(upload.id)} aria-label={`Dismiss error for ${upload.name}`}>
