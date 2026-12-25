@@ -126,11 +126,16 @@ export default function App() {
 
   async function ask(question, retryId) {
     const id = retryId ?? nextId.current++
+    // Earlier answers let a follow-up like "why?" make sense.
+    const history = entries
+      .filter(e => e.answer && e.id !== id)
+      .slice(-3)
+      .flatMap(e => [{ role: 'user', content: e.question }, { role: 'assistant', content: e.answer }])
     setNotice('')
     setEntries(prev => [...prev.filter(e => e.id !== id), { id, question }])
     let result
     try {
-      result = await api.askQuestion(question)
+      result = await api.askQuestion(question, history)
       // Put the evidence beside the answer when there is room for both.
       if (result.sources.length && window.matchMedia('(min-width: 1100px)').matches) {
         setOpen({ source: result.sources[0], byClick: false })

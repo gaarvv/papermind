@@ -2,7 +2,7 @@ import logging
 import os
 import uuid
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
 import uvicorn
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Response, UploadFile
@@ -16,6 +16,8 @@ from services.vector_store import VectorStore
 MAX_FILE_MB = 20
 MAX_PAGES = 300
 MAX_DOCUMENTS = 10
+HISTORY_MESSAGES = 6
+HISTORY_CHARS = 1500
 
 logger = logging.getLogger("papermind")
 store = VectorStore()
@@ -49,8 +51,14 @@ def workspace_id(
 Workspace = Annotated[str, Depends(workspace_id)]
 
 
+class Message(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
 class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+    history: list[Message] = []  # earlier turns, oldest first
 
 
 class Box(BaseModel):
@@ -137,12 +145,15 @@ def query(workspace: Workspace, req: QueryRequest):
     question = req.question.strip()
     if not question:
         raise HTTPException(400, "Type a question first.")
-    chunks = store.search(workspace, question)
-    if not chunks:
+    if not store.list_documents(workspace):
         raise HTTPException(409, "There are no documents to search. Add a PDF first.")
 
+    history = [
+        {"role": m.role, "content": m.content[:HISTORY_CHARS]} for m in req.history[-HISTORY_MESSAGES:]
+    ]
+    chunks = store.search(workspace, rag_chain.standalone_question(question, history))
     try:
-        answer, cited = rag_chain.get_answer(question, chunks)
+        answer, cited = rag_chain.get_answer(question, chunks, history)
     except rag_chain.LLMError as e:
         raise HTTPException(e.status, str(e)) from e
 

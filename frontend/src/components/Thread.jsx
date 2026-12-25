@@ -18,7 +18,7 @@ export default function Thread({
     return (
       <div className="thread is-ready">
         <h2>What do you want to know?</h2>
-        <p>Ask about a specific fact, term or finding. Each question is answered on its own, so include the details it needs.</p>
+        <p>Ask about a specific fact, term or finding. You can ask follow-up questions too.</p>
         {suggestions.length > 0 && (
           <ul className="suggestions">
             {suggestions.map(q => <li key={q}><button onClick={() => onSuggestion(q)}>{q}</button></li>)}

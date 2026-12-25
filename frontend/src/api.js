@@ -54,11 +54,11 @@ export async function uploadPdf(file) {
 
 export const deleteDocument = id => request(`/documents/${id}`, { method: 'DELETE' })
 
-export const askQuestion = question =>
+export const askQuestion = (question, history) =>
   json('/query', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, history }),
   })
 
 const pages = new Map()
