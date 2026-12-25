@@ -1,0 +1,12 @@
+# Direct dependencies. requirements.txt is generated from this file:
+#   uv pip compile requirements.in -o requirements.txt --python-version 3.11
+fastapi
+uvicorn
+python-multipart
+python-dotenv
+pymupdf<1.27  # 2.x adds layout packages this app does not use
+chromadb
+onnxruntime
+tokenizers<0.23  # newer versions dropped a method that chromadb calls
+langchain-text-splitters
+groq
