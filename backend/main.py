@@ -31,7 +31,7 @@ async def lifespan(_: FastAPI):
     store.close()
 
 
-app = FastAPI(title="PaperMind API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="PaperMind API", version="2.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
