@@ -1,0 +1,18 @@
+# Render Blueprint for the backend. https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: papermind-backend
+    runtime: python
+    plan: free
+    region: virginia
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python -m services.embeddings
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false # Render asks for it once and keeps it out of Git
+      - key: PYTHON_VERSION
+        value: 3.11.10
+      - key: MALLOC_ARENA_MAX # stops worker threads from hoarding memory
+        value: "2"
