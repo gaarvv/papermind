@@ -18,7 +18,8 @@ You need Python 3.11, Node 20.19 or newer, and a free [Groq API key](https://con
 
 ```bash
 cd backend
-python3.11 -m venv venv && source venv/bin/activate
+python3.11 -m venv venv
+source venv/bin/activate    # Windows: venv\Scripts\activate
 pip install -r requirements-dev.txt
 cp .env.example .env    # then add your GROQ_API_KEY
 uvicorn main:app --reload
@@ -31,6 +32,20 @@ npm run dev
 ```
 
 Open http://localhost:5173.
+
+## API
+
+Every request except `/health` needs an `X-Workspace-Id` header: 16 to 64 letters, digits or hyphens.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /upload` | Adds one or more PDFs |
+| `GET /documents` | Lists your documents |
+| `DELETE /documents/{doc_id}` | Removes one document |
+| `GET /documents/{doc_id}/pages/{page}` | Returns a page as an image |
+| `POST /query` | Answers a `question` and returns the passages it cites |
+| `DELETE /reset` | Removes all your documents |
+| `GET /health` | Says whether the server is up and has a Groq key |
 
 ## Test
 
@@ -47,4 +62,6 @@ The tests go through the HTTP API with the real embedding model. Only Groq's rep
 - Scanned PDFs need OCR first.
 - `requirements.txt` is generated. Edit `requirements.in`, then run the command at the top of `requirements.txt`.
 
-To put it online, see [DEPLOYMENT.md](DEPLOYMENT.md).
+## Deployment
+
+See [DEPLOYMENT.md](DEPLOYMENT.md). Earlier versions were deployed from separate copies, [papermind-frontend](https://github.com/gaarvv/papermind-frontend) and [papermind-backend](https://github.com/gaarvv/papermind-backend). Changes here don't reach a site that still deploys from those.
