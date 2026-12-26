@@ -36,3 +36,38 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  # Render only deploys when asked, so this asks it once the tests pass on main.
+  # Pushes that don't touch the backend skip the deploy: a restart clears everyone's uploads.
+  deploy-backend:
+    needs: [backend, frontend]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: render-deploy
+    steps:
+      - name: Check whether the backend changed
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] ||
+             ! files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '.files[].filename'); then
+            echo "Can't tell what changed, so deploying to be safe."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          elif echo "$files" | grep -qE '^(backend/|render\.yaml$)'; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing in backend/ changed, so Render keeps running as it is."
+          fi
+      - name: Ask Render to deploy
+        if: steps.changes.outputs.deploy == 'true'
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::Add the RENDER_DEPLOY_HOOK_URL secret so main deploys to Render."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 30 -X POST "$HOOK" > /dev/null
+          echo "Render is deploying $GITHUB_SHA."

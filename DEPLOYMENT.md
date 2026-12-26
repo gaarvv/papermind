@@ -31,6 +31,11 @@ Already have the service? Update it by hand instead, under **Settings**:
    - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
    - **Environment:** `GROQ_API_KEY` = your key, `PYTHON_VERSION` = `3.11.11`
 
+Deploys come from GitHub, not from Render watching the repo. Once the tests pass on `main`, CI calls Render's deploy hook, and only if something in `backend/` or `render.yaml` changed:
+   1. In Render, open the service → **Settings** → **Deploy Hook**, and copy the address. Treat it like a password.
+   2. In GitHub, open the repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, name it `RENDER_DEPLOY_HOOK_URL`, and paste the address.
+   3. If you later link the repo to Render through GitHub, turn Render's own **Auto-Deploy** off, or each push deploys twice.
+
 > The build downloads the embedding model, so the first question doesn't have to.
 > The free tier sleeps after 15 minutes. The site tells visitors while it wakes up.
 > Uploaded PDFs are temporary and are cleared whenever the server restarts or sleeps.
