@@ -252,3 +252,9 @@ def use_groq_transport(monkeypatch, handler):
 ])
 def test_resolve_citations(raw, answer, cited):
     assert rag_chain.resolve_citations(raw, 3) == (answer, cited)
+
+
+def test_health_says_which_commit_is_live(client, monkeypatch):
+    assert client.get("/health").json()["commit"] is None
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "27eb794c0ffee")
+    assert client.get("/health").json()["commit"] == "27eb794"
