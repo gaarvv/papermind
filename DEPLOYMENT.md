@@ -42,6 +42,7 @@ Already have the service? Update it by hand instead, under **Settings**:
 3. In **Environment Variables**, add:
    - Key: `VITE_API_URL`
    - Value: your Render URL
+   - Environments: Production and Preview, or preview builds look for the API on localhost
 4. Click **Deploy**
 
 Optional: set `ALLOWED_ORIGINS` on Render to your Vercel URL so only your site can call the API.
