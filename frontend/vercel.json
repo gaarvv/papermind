@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "papermind-pdf.vercel.app" }],
+      "destination": "https://papermind-gaarvv.vercel.app/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "papermind-frontend-orpin.vercel.app" }],
+      "destination": "https://papermind-gaarvv.vercel.app/:path*",
+      "permanent": true
+    }
+  ]
+}
