@@ -89,7 +89,9 @@ class QueryResponse(BaseModel):
 @app.get("/")
 @app.get("/health")
 def health():
-    return {"status": "ok", "llm_configured": rag_chain.is_configured()}
+    # Render sets RENDER_GIT_COMMIT, so this shows which commit is live.
+    commit = os.environ.get("RENDER_GIT_COMMIT", "")[:7] or None
+    return {"status": "ok", "llm_configured": rag_chain.is_configured(), "commit": commit}
 
 
 @app.post("/upload")
